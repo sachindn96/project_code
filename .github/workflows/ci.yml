@@ -1,0 +1,57 @@
+name: Cross-Platform CI (Ubuntu & Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python & uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Run Backend Tests
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+        run: |
+          uv sync
+          uv run pytest -v
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  tauri-windows-build:
+    needs: test-and-build
+    runs-on: windows-latest
+    if: hashFiles('src-tauri/Cargo.toml') != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Build Tauri Windows Installer (.msi / .exe)
+        run: npx @tauri-apps/cli@latest build
